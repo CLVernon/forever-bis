@@ -443,6 +443,21 @@ export function placesUsingItem(ch, itemId, exceptLoadoutId, exceptPhaseId) {
 const SLOT_CAPACITY = { finger: 2, trinket: 2 };
 
 /**
+ * Ids in a priority-ordered slot list that are no longer worth chasing:
+ * unobtained items ranked below at least the slot's capacity of obtained ones.
+ */
+export function supersededIn(ch, slotKey, ids) {
+  const capacity = SLOT_CAPACITY[slotKey] ?? 1;
+  const out = new Set();
+  let obtainedAbove = 0;
+  for (const id of ids) {
+    if (ch.items[id]?.obtained) obtainedAbove++;
+    else if (obtainedAbove >= capacity) out.add(id);
+  }
+  return out;
+}
+
+/**
  * Items of a character still worth chasing for a phase, across all loadouts
  * (or one), annotated with the slots and loadouts that want them.
  *
@@ -460,13 +475,10 @@ export function neededItems(ch, phase, loadoutId = null) {
     const slots = lo.phases[phase.id];
     if (!slots) continue;
     for (const s of SLOTS) {
-      const capacity = SLOT_CAPACITY[s.key] ?? 1;
-      let obtainedAbove = 0;
+      const superseded = supersededIn(ch, s.key, slots[s.key]);
       for (const id of slots[s.key]) {
         const item = ch.items[id];
-        if (!item) continue;
-        if (item.obtained) { obtainedAbove++; continue; }
-        if (obtainedAbove >= capacity) continue; // superseded by better items you have
+        if (!item || item.obtained || superseded.has(id)) continue;
         let entry = map.get(id);
         if (!entry) {
           entry = { item, slots: new Set(), loadouts: new Set() };

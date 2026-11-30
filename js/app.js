@@ -8,7 +8,7 @@ import {
   addPhase, renamePhase, deletePhase, copyPhaseGoals,
   duplicateLoadout, setEnchant,
   addItemToSlot, removeItemFromSlot, moveItemInSlot, placesUsingItem,
-  neededItems, phaseProgress,
+  neededItems, phaseProgress, supersededIn,
 } from './store.js';
 
 import {
@@ -232,8 +232,9 @@ function slotsHtml(ch, lo, ph) {
     const shown = state.hideObtained && !ro
       ? all.filter((id) => !ch.items[id]?.obtained)
       : all;
+    const superseded = supersededIn(ch, s.key, all);
     const items = shown.map((id) =>
-      itemRowHtml(ch, lo, ph, s.key, id, all.indexOf(id), all.length)).join('');
+      itemRowHtml(ch, lo, ph, s.key, id, all.indexOf(id), all.length, superseded.has(id))).join('');
     const hiddenCount = all.length - shown.length;
     const got = all.filter((id) => ch.items[id]?.obtained).length;
     const isEmpty = all.length === 0;
@@ -310,7 +311,7 @@ function updateEnchantSugs(input) {
     </button>`).join('');
 }
 
-function itemRowHtml(ch, lo, ph, slotKey, itemId, index, count) {
+function itemRowHtml(ch, lo, ph, slotKey, itemId, index, count, superseded = false) {
   const ro = isReadOnly();
   const item = ch.items[itemId] ?? { id: itemId, name: `Item ${itemId}`, quality: null, icon: null };
   const elsewhere = placesUsingItem(ch, itemId, lo.id, ph.id);
@@ -318,7 +319,8 @@ function itemRowHtml(ch, lo, ph, slotKey, itemId, index, count) {
   const key = `data-slot="${slotKey}" data-item="${itemId}"`;
   const canRefresh = !ro && (!item.fetched || item.source == null);
   return `
-  <div class="item-row ${item.obtained ? 'obtained' : ''}">
+  <div class="item-row ${item.obtained ? 'obtained' : ''} ${superseded ? 'superseded' : ''}"
+    ${superseded ? 'title="Superseded — you already have a better item for this slot"' : ''}>
     <div class="item-main">
       <label class="obtain" title="${item.obtained ? 'Obtained — click to unmark' : 'Mark as obtained'}">
         <input type="checkbox" data-action="toggle-obtained" ${key} ${item.obtained ? 'checked' : ''} ${ro ? 'disabled' : ''}>
@@ -408,7 +410,7 @@ function plannerGroups(entries) {
     // "+N more" hint when several bosses/mobs in the zone drop it.
     const byZone = new Map();
     for (const s of byKind.drop ?? []) {
-      const z = s.zone || 'World drops';
+      const z = s.zone || 'Location unknown';
       const cur = byZone.get(z);
       if (!cur) byZone.set(z, { best: s, count: 1 });
       else {
@@ -416,6 +418,9 @@ function plannerGroups(entries) {
         if ((s.chance ?? 0) > (cur.best.chance ?? 0)) cur.best = s;
       }
     }
+    // A widely-dropped item's "world drop" summary is noise when the item
+    // also has a specific place to farm it.
+    if (byZone.size > 1) byZone.delete('World drops');
     for (const [zone, { best, count }] of byZone) {
       const sub = best.name + (best.extra && !/creatures/.test(best.extra) ? ` (${best.extra})` : '');
       put(zone, sub, entry, best.chance, count - 1);
@@ -442,7 +447,7 @@ function plannerGroups(entries) {
     }
   }
 
-  const SINK = ['Vendors', 'Containers', 'Other / unknown'];
+  const SINK = ['World drops', 'Vendors', 'Containers', 'Location unknown', 'Other / unknown'];
   return [...groups.values()].sort((a, b) => {
     const sa = SINK.indexOf(a.title), sb = SINK.indexOf(b.title);
     if ((sa !== -1) !== (sb !== -1)) return sa !== -1 ? 1 : -1;

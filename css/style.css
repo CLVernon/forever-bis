@@ -411,6 +411,12 @@ select:focus, input:focus, textarea:focus {
 .item-link:hover .item-name { text-decoration: underline; }
 
 .item-row.obtained .item-name { opacity: .6; }
+/* Ranked below an obtained item: no longer worth chasing. */
+.item-row.superseded .item-link,
+.item-row.superseded .bis-chip,
+.item-row.superseded .sync-chip,
+.item-row.superseded .item-source { opacity: .4; filter: grayscale(1); }
+.item-row.superseded:hover .item-link { opacity: .7; }
 .item-row.obtained .item-icon { opacity: .7; filter: grayscale(.35); box-shadow: inset 0 0 0 1px #000; }
 
 .bis-chip, .sync-chip {
